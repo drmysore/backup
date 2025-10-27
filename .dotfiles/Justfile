@@ -1,0 +1,114 @@
+# Dotfiles management commands
+
+# Default recipe to display help
+default:
+    @just --list
+
+# Install or setup dotfiles
+install *args:
+    ./scripts/install.sh {{args}}
+
+# Build NixOS configuration without switching
+build host="nixos":
+    sudo nixos-rebuild build --flake .#{{host}}
+
+# Switch NixOS configuration
+switch host="nixos":
+    sudo nixos-rebuild switch --flake .#{{host}}
+
+# Apply Home Manager configuration
+home user="$USER" hostname=`hostname`:
+    home-manager switch --flake .#{{user}}@{{hostname}}
+
+# Update flake inputs
+update:
+    nix flake update
+
+# Show flake info
+info:
+    nix flake show
+
+# Check flake for errors
+check:
+    nix flake check
+
+# Clean old generations and garbage collect
+clean:
+    sudo nix-collect-garbage -d
+    home-manager expire-generations "-7 days"
+
+# Show system generations
+generations:
+    sudo nix-env --list-generations --profile /nix/var/nix/profiles/system
+
+# Show Home Manager generations
+home-generations:
+    home-manager generations
+
+# Rollback to previous NixOS generation
+rollback:
+    sudo nixos-rebuild switch --rollback
+
+# Enter development shell
+shell:
+    nix develop
+
+# Format Nix files
+format:
+    alejandra .
+
+# Edit host configuration
+edit-host host="nixos":
+    $EDITOR hosts/{{host}}/default.nix
+
+# Edit user configuration
+edit-user user="$USER" hostname=`hostname`:
+    $EDITOR users/{{user}}/{{hostname}}.nix
+
+# Create new host configuration
+new-host name:
+    mkdir -p hosts/{{name}}
+    cp hosts/nixos/default.nix hosts/{{name}}/
+    @echo "Created new host configuration at hosts/{{name}}/default.nix"
+    @echo "Don't forget to copy your hardware-configuration.nix"
+
+# Create new user configuration
+new-user user hostname:
+    mkdir -p users/{{user}}
+    cp users/supreeth/nixos.nix users/{{user}}/{{hostname}}.nix
+    @echo "Created new user configuration at users/{{user}}/{{hostname}}.nix"
+
+# Search for packages
+search query:
+    nix search nixpkgs {{query}}
+
+# Show package info
+show package:
+    nix eval nixpkgs#{{package}}.meta.description
+
+# Test configuration in VM
+vm host="nixos":
+    nixos-rebuild build-vm --flake .#{{host}}
+    ./result/bin/run-nixos-vm
+
+# Copy current system configuration to dotfiles
+import-current:
+    #!/usr/bin/env bash
+    HOSTNAME=$(hostname)
+    mkdir -p hosts/$HOSTNAME
+    if [ -f /etc/nixos/configuration.nix ]; then
+        cp /etc/nixos/configuration.nix hosts/$HOSTNAME/imported-configuration.nix
+        echo "Imported current configuration to hosts/$HOSTNAME/imported-configuration.nix"
+    fi
+    if [ -f /etc/nixos/hardware-configuration.nix ]; then
+        cp /etc/nixos/hardware-configuration.nix hosts/$HOSTNAME/
+        echo "Imported hardware configuration to hosts/$HOSTNAME/hardware-configuration.nix"
+    fi
+
+# Backup current configuration
+backup:
+    #!/usr/bin/env bash
+    BACKUP_DIR="backups/$(date +%Y%m%d_%H%M%S)"
+    mkdir -p $BACKUP_DIR
+    sudo cp -r /etc/nixos/* $BACKUP_DIR/ 2>/dev/null || true
+    echo "Backup created at $BACKUP_DIR"
